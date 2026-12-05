@@ -22,7 +22,10 @@ def derivar_chave(senha: str, salt: bytes) -> bytes:
     kdf = Scrypt(
         salt=salt,
         length=32, # 32 bytes = 256 bits, o tamanho da chave do ChaCha20.
-        n=2**14,   # custo: quanto maior mais lento e mais memória.
+        n=2**17,   # custo: quanto maior mais lento e mais memória.
+                   # Era 2**14 (~56 ms). Com 2**17 cada derivação leva ~0,4 s e usa
+                   # 128 MB: para quem conversa é só uma espera no início, mas
+                   # o ataque de dicionário fica 8 vezes mais caro.
         r=8,       # tamanho do bloco interno (influencia a memória)
         p=1        # quantas vezes o cálculo roda em paralelo
     )
@@ -41,9 +44,42 @@ def montar_nonce(id_remetente: int, contador: int) -> bytes:
 
     return parte_id + parte_contador
 
-def cifrar(chave: bytes, nonce: bytes, mensagem: str, aad: bytes) -> bytes:
+BLOCO_PADDING = 32
+# Com padding, toda mensagem cifrada tem tamanho múltiplo de 32 bytes.
+
+
+def adicionar_padding(dados: bytes) -> bytes:
+    # Completa os dados até o próximo múltiplo de 32 bytes, para o tamanho
+    # do pacote não revelar o tamanho exato da mensagem ("sim" e "não"
+    # passam a ter o mesmo tamanho).
+    # Regra (ISO/IEC 7816-4): coloca um byte 0x80 e depois zeros até completar.
+    # O 0x80 marca onde a mensagem acaba; ele vai SEMPRE, mesmo que a
+    # mensagem já tenha 32 bytes (aí completa até 64).
+    dados = dados + b"\x80"
+    faltando = (-len(dados)) % BLOCO_PADDING
+    # (-len) % 32: quantos bytes faltam para o próximo múltiplo de 32
+    # (ex.: len = 4 -> faltam 28; len = 32 -> faltam 0)
+    return dados + b"\x00" * faltando
+
+
+def remover_padding(dados: bytes) -> bytes:
+    # Faz o contrário: tira os zeros do final e depois o 0x80.
+    dados = dados.rstrip(b"\x00")
+    # rstrip tira só do FINAL. Os zeros param no 0x80, então os bytes
+    # da mensagem de verdade não são tocados.
+    if not dados.endswith(b"\x80"):
+        raise ValueError("padding inválido")
+    return dados[:-1]
+
+
+def cifrar(chave: bytes, nonce: bytes, mensagem: str, aad: bytes, padding: bool = False) -> bytes:
     chacha = ChaCha20Poly1305(chave)
-    return chacha.encrypt(nonce, mensagem.encode("utf-8"), aad)
+    dados = mensagem.encode("utf-8")
+    if padding:
+        dados = adicionar_padding(dados)
+    # padding=False por padrão: os testes da cifra pura (T6, T11, T12)
+    # continuam iguais. O chat usa padding=True (ver protocolo.py).
+    return chacha.encrypt(nonce, dados, aad)
 # ChaCha20Poly1305(chave) cria o "objeto cifrador" com a chave de 32 bytes que
 # veio do derivar_chave.
 # mensagem.encode("utf-8") transforma o texto em bytes, igual ao que foi feito
@@ -53,9 +89,14 @@ def cifrar(chave: bytes, nonce: bytes, mensagem: str, aad: bytes) -> bytes:
   # calcula a tag com o Poly1305, usando o cifrado e o AAD.
 
 
-def decifrar(chave: bytes, nonce: bytes, cifrado: bytes, aad: bytes) -> str:
+def decifrar(chave: bytes, nonce: bytes, cifrado: bytes, aad: bytes, padding: bool = False) -> str:
     chacha = ChaCha20Poly1305(chave)
-    return chacha.decrypt(nonce, cifrado, aad).decode("utf-8")
+    dados = chacha.decrypt(nonce, cifrado, aad)
+    if padding:
+        dados = remover_padding(dados)
+        # O padding só é tirado DEPOIS de a tag conferir: ninguém consegue
+        # mexer nele sem dar InvalidTag.
+    return dados.decode("utf-8")
 # decrypt(nonce, cifrado, aad) faz o caminho contrário, nesta ordem:
   # primeiro recalcula a tag e compara com a que veio;
   # se for diferente, para tudo e lança o erro InvalidTag, sem devolver a mensagem;

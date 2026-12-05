@@ -1,0 +1,218 @@
+COMO TESTAR O CHAT SEGURO COM ChaCha20-Poly1305
+================================================
+Anna e Kauany - Criptografia e Segurança - IFMG Formiga - 2026
+
+Os códigos T1 a T26 são os mesmos da tabela de testes do artigo (seção 5).
+Em cada teste: o que fazer, o que deve aparecer e POR QUE o teste existe.
+Se algo der diferente do esperado, anote o que apareceu (de preferência
+com print) e avise a dupla.
+
+
+0. PREPARAR O COMPUTADOR
+------------------------
+Instalar (só na primeira vez, se o computador ainda não tiver):
+  1) Python 3: https://www.python.org/downloads/
+     Na primeira tela do instalador, MARQUE "Add python.exe to PATH"
+     antes de clicar em Install Now. Sem isso o cmd não acha o python.
+  2) Git: https://git-scm.com/downloads (pode deixar tudo no padrão,
+     só clicando em Next).
+  3) Feche e abra o cmd de novo e confira:
+         python --version      (deve mostrar Python 3.x)
+         git --version
+     Se o "python" abrir a Microsoft Store, desligue em: Configurações >
+     Aplicativos > Configurações avançadas de aplicativos > Aliases de
+     execução de aplicativo > desligue os dois "Instalador de aplicativo"
+     do python.
+
+Opção A - código-fonte (para rodar os testes automáticos é obrigatória):
+Abra o cmd, vá até a pasta onde quer o projeto (ex.: cd %USERPROFILE%\Documents) e:
+    git clone https://github.com/AnnaKareninaLopes/ChaCha20-Poly1305.git
+      (se o computador tiver a chave SSH do GitHub, também serve
+       git clone git@github.com:AnnaKareninaLopes/ChaCha20-Poly1305.git;
+       se já tiver a pasta, entre nela e use só:  git pull)
+    cd ChaCha20-Poly1305
+    python -m venv .venv
+    .venv\Scripts\activate
+    pip install -r requirements.txt
+      (instala a cryptography e o PyInstaller nas versões usadas no trabalho)
+O venv e o pip install são só na primeira vez. Depois, a cada cmd novo,
+basta entrar na pasta e rodar  .venv\Scripts\activate  (aparece (.venv)
+no começo da linha quando está ativado).
+
+Opção B - executáveis: os .exe e o zip NÃO vão para o GitHub (são grandes e
+o .gitignore deixa a pasta dist/ de fora). Depois da opção A, gere-os no
+próprio computador, no cmd, dentro da pasta do projeto:
+    gerar_exe.bat
+      (leva 1 a 2 minutos; cria dist\chat.exe, dist\atacante.exe e
+       dist\ChaCha20-Poly1305.zip. Se o cmd disser que não reconhece o
+       comando, use .\gerar_exe.bat ou dê dois cliques no arquivo)
+Rode de novo sempre que mudar algum .py.
+
+Sempre rode no cmd ou no Windows Terminal, não no terminal do PyCharm
+(ele não aceita maiúscula com acento e o botão Run mostra a senha).
+
+
+1. TESTES AUTOMÁTICOS (1 terminal, código-fonte)
+------------------------------------------------
+    python teste_entrega5.py
+    python teste_forja.py
+
+Esperado: "11/11 testes conferiram em todas as 5 rodadas" e, no T12,
+"Confere  : SIM".
+
+Por quê: conferem a parte de criptografia (cripto.py e protocolo.py) sem
+depender da rede nem de digitação. Servem para ver se nenhuma mudança
+quebrou o que funcionava e geram os números da tabela do artigo.
+O que cada um mostra:
+  T1  envio normal          - o caminho básico funciona (cifra e decifra).
+  T2  1 bit alterado        - o Poly1305 detecta qualquer alteração no cifrado.
+  T3  AAD trocado           - o remetente não é cifrado, mas não pode ser trocado.
+  T4  senha errada          - sem a senha certa não se lê nada.
+  T5  replay                - o contador barra um pacote repetido (o AEAD sozinho aceitaria).
+  T6  nonce repetido        - mostra POR QUE o nonce nunca pode se repetir:
+                              com ele repetido, o atacante lê a 2ª mensagem.
+  T7  tempo do scrypt       - mede quanto custa cada tentativa de senha
+                              (é o que atrasa o ataque de dicionário). Anote a média.
+  T8  mesma senha/salt      - a chave depende da senha E do salt, então muda a cada conexão.
+  T9  2000 nonces           - o formato id + contador nunca repete nonce, nem entre A e B.
+  T10 pacote de outra conexão - um pacote antigo não serve numa conexão nova.
+  T11 "sim" x "não" sem padding - mostra que o tamanho vaza o tamanho da mensagem.
+  T23 "sim" x "não" com padding - mostra que o padding resolve isso (65 e 65 bytes).
+  T12 (teste_forja.py)      - com nonce repetido, o atacante recupera a chave
+                              do Poly1305 e FORJA uma mensagem que o receptor aceita.
+                              É o pior caso do reuso de nonce.
+
+
+2. CHAT NO MESMO COMPUTADOR (2 terminais)
+-----------------------------------------
+    Terminal 1:  python chat.py   (ou chat.exe)  ->  A
+    Terminal 2:  python chat.py   (ou chat.exe)  ->  B  ->  IP 127.0.0.1
+    Senha nos dois: senha123
+
+Por quê: é o teste mais simples do programa inteiro funcionando junto
+(rede, senha, cifra e conferências), sem depender de firewall nem de rede.
+
+  T1  Converse nos dois sentidos, com acentos ("Olá, reunião às 14h").
+      Esperado: tudo aparece certo do outro lado.
+      Por quê: confirma a ida e a volta e o UTF-8.
+
+  T13 Feche os dois e abra de novo, com senhas DIFERENTES.
+      Esperado: "As senhas não conferem" nos dois lados, antes de conversar.
+      Por quê: sem isso, a pessoa só descobriria o erro quando todas as
+      mensagens fossem rejeitadas.
+
+  T24 Digite uma senha com menos de 8 caracteres (ex.: abc).
+      Esperado: "Senha curta demais" e o programa pede de novo.
+      Por quê: senha curta cai rápido no ataque de dicionário.
+
+  T25 Digite "sair" em um dos lados.
+      Esperado: o outro vê "[o outro lado encerrou a conversa]".
+      Por quê: o aviso de fim é cifrado, então o atacante não consegue
+      fingir que a conversa terminou normalmente.
+
+  T26 Abra de novo, converse e feche a janela de um dos lados no X
+      (sem digitar sair).
+      Esperado: "[a conexão caiu sem o aviso de fim ...]".
+      Por quê: mostra que o chat percebe quando a conexão é cortada,
+      que é como um atacante apagaria as últimas mensagens.
+
+
+3. CHAT EM DOIS COMPUTADORES (notebook + PC)
+--------------------------------------------
+Os dois precisam estar na MESMA REDE (o mesmo roteador). Um no Wi-Fi e
+outro no cabo funciona, se for o mesmo roteador. Não funciona por redes
+diferentes (ex.: um no 4G), nem em redes de visitante ou de faculdade que
+isolam os aparelhos.
+
+    PC:        chat -> A.  Ele mostra "No B, digite o IP: 192.168.x.x"
+    Notebook:  chat -> B -> o IP que o A mostrou
+    Senha:     senha123 nos dois
+
+Se o B não conectar:
+  - O Firewall do A precisa liberar o programa (quando perguntar, marque
+    "Redes privadas" e Permitir).
+  - A rede do Windows precisa estar como PRIVADA no A:
+    Configurações > Rede e Internet > (sua rede) > Propriedades > Privada.
+  - Confira se o IP digitado é o que o A mostrou.
+
+Repita aqui os testes T1, T13, T25 e T26 da parte 2.
+
+Por quê: é o uso real do chat. Prova que o pacote atravessa a rede de
+verdade e que o .exe roda num computador sem Python (se usar a opção B).
+Também dá um bom print para o artigo e para a apresentação.
+
+
+4. ATAQUES COM O atacante.py (3 terminais ou 2-3 computadores)
+--------------------------------------------------------------
+O atacante fica no meio:   B ---> atacante (porta 5001) ---> A (porta 5000)
+
+    1) chat -> A
+    2) atacante -> IP do A (127.0.0.1 se for no mesmo computador)
+    3) chat -> B -> IP do ATACANTE com :5001 (ex.: 127.0.0.1:5001)
+    4) senha123 nos dois chats
+
+Em dois computadores: A no PC; atacante e B no notebook (aí o B usa
+127.0.0.1:5001 e o atacante usa o IP do PC).
+
+Converse um pouco e use o menu do atacante:
+
+  T20 Opção 1 - Espionar.
+      Esperado: o texto aparece embaralhado; remetente, contador e
+      tamanho aparecem.
+      Por quê: mostra o sigilo (o conteúdo não vaza) e a limitação que
+      sobra (os metadados ficam visíveis).
+
+  T14 Opção 2 - Alterar 1 bit da próxima mensagem.
+      Esperado: "[mensagem rejeitada: foi alterada no caminho]" e o chat
+      continua; a mensagem seguinte chega normal.
+      Por quê: integridade. Mudar 1 bit invalida a tag. E o chat não cai,
+      senão o atacante derrubaria a conversa só alterando um pacote.
+
+  T15 Opção 3 - Apagar a próxima mensagem.
+      Esperado: na mensagem seguinte, "[atenção: 1 mensagem(ns) ... não
+      chegaram]".
+      Por quê: não dá para impedir que o atacante apague, mas o pulo no
+      contador mostra que algo sumiu.
+
+  T5  Opção 4 - Replay.
+      Esperado: "[mensagem rejeitada: ... (replay)]".
+      Por quê: um pacote antigo tem tag válida; só o contador impede que
+      ele seja aceito de novo (ex.: "pode transferir" repetido).
+
+  T17 Opção 5 - Reflexão.
+      Esperado: "[mensagem rejeitada: ... (reflexão)]".
+      Por quê: A e B usam a mesma chave, então a tag de um pacote do A
+      também confere no A. O chat rejeita pacotes com o próprio remetente.
+
+  T21 Opção 6 - Dicionário, com a senha senha123.
+      Esperado: o atacante ACHA a senha e mostra as mensagens.
+      Por quê: mostra o ponto fraco que sobra: a segurança depende da senha.
+
+  T22 Feche tudo, refaça a parte 4 com uma senha FORTE que não esteja
+      na lista (ex.: uma frase como "girafa-azul-pulou-2026") e use a opção 6.
+      Esperado: "Nenhuma senha da lista serviu".
+      Por quê: completa o T21: com senha forte, o mesmo ataque falha.
+      ESTE AINDA NÃO FOI FEITO: anotar o resultado no artigo.
+
+Os testes T16 (reordenação), T18 (campo de tamanho falso) e T19 (pacote
+curto) não estão no menu do atacante; foram feitos por script em 02/12.
+
+
+5. EXECUTÁVEIS (pelo zip)
+-------------------------
+Extraia o ChaCha20-Poly1305.zip em uma pasta fora do projeto (ex.: Área de
+Trabalho), dê dois cliques em chat.exe e repita as partes 2, 3 e 4.
+Leia o LEIA-ME.txt do zip e veja se dá para seguir só com ele.
+
+Por quê: é assim que a professora vai receber o trabalho. Confere que o
+.exe roda sem Python e sem a pasta do projeto, e se o antivírus reclama.
+
+
+6. O QUE ANOTAR
+---------------
+  - Resultado do teste_entrega5.py (11/11?) e a média do T7.
+  - Resultado do T22.
+  - Prints: chat conversando, senhas diferentes, cada opção do atacante,
+    dicionário achando a senha (T21) e falhando (T22).
+  - Qualquer coisa estranha, difícil de entender ou que travou
+    (serve para o artigo e para melhorar o LEIA-ME).

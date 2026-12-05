@@ -1,0 +1,93 @@
+CHAT SEGURO COM ChaCha20-Poly1305
+=================================
+Anna Karenina Lopes Silva e Kauany
+Criptografia e Segurança - IFMG Formiga - 2026
+
+Chat entre dois computadores (A e B) em que todas as mensagens vão cifradas
+e autenticadas com ChaCha20-Poly1305. A chave sai de uma senha combinada
+antes (scrypt + salt) e nunca passa pela rede.
+
+
+1. COMO RODAR
+-------------
+Opção 1 - executáveis (não precisa instalar nada):
+    chat.exe        o chat (A ou B)
+    atacante.exe    a demonstração de ataques
+
+Opção 2 - código-fonte (precisa do Python 3 e da biblioteca cryptography):
+    pip install cryptography
+    python chat.py
+    python atacante.py
+
+IMPORTANTE: rode no cmd ou no Windows Terminal, não no terminal do PyCharm.
+O terminal do PyCharm não deixa digitar maiúscula com acento (ex.: É) e
+o botão Run do PyCharm mostra a senha enquanto ela é digitada.
+
+Na primeira vez, o Firewall do Windows pode perguntar se libera o programa.
+Marque "Redes privadas" e clique em Permitir. Alguns antivírus desconfiam de
+executáveis feitos com PyInstaller; se bloquear, use a opção 2.
+
+
+2. CONVERSANDO (2 terminais ou 2 computadores na mesma rede)
+-------------------------------------------------------------
+1) No computador A: abra o chat e digite A.
+   Ele mostra "No B, digite o IP: 192.168.x.x" e fica esperando.
+2) No computador B: abra o chat, digite B e depois o IP que o A mostrou.
+   (No mesmo computador, use 127.0.0.1.)
+3) Os dois digitam a MESMA senha, combinada antes por fora do chat
+   (pelo menos 8 caracteres). A senha não aparece enquanto é digitada.
+   Depois disso o programa leva quase meio segundo calculando a chave:
+   é de propósito, para atrasar quem tenta adivinhar a senha.
+   Se as senhas forem diferentes, os dois veem "As senhas não conferem".
+4) Converse: digite a mensagem e Enter. Para encerrar, digite sair.
+   O outro lado vê "[o outro lado encerrou a conversa]".
+
+Avisos que podem aparecer:
+    [mensagem rejeitada: foi alterada no caminho]     alguém mudou o pacote
+    [mensagem rejeitada: ... (replay)]                 pacote antigo reenviado
+    [mensagem rejeitada: ... (reflexão)]               minha própria mensagem devolvida
+    [atenção: N mensagem(ns) ... não chegaram]         alguém apagou mensagens
+    [a conexão caiu sem o aviso de fim ...]            a conversa foi cortada
+                                                       (as últimas mensagens podem
+                                                       ter sido apagadas)
+
+Todas as mensagens são completadas até um múltiplo de 32 bytes antes de
+cifrar (padding), para o tamanho do pacote não revelar o tamanho do texto.
+
+Use uma senha longa (uma frase, por exemplo). Senha curta ou comum pode ser
+descoberta pelo ataque de dicionário (ver a parte 3).
+
+
+3. DEMONSTRAÇÃO DE ATAQUES (3 terminais)
+----------------------------------------
+O atacante fica no meio do caminho:   B ---> atacante (5001) ---> A (5000)
+
+1) Terminal 1: chat, digite A.
+2) Terminal 2: atacante, digite o IP do A (127.0.0.1 no mesmo computador).
+3) Terminal 3: chat, digite B e, no IP, use o IP do atacante com :5001
+   (ex.: 127.0.0.1:5001). O B acha que conectou no A.
+4) Senha nos dois chats (para a demonstração, use senha123, que está na lista do atacante).
+5) Converse um pouco e use o menu do atacante:
+
+    1 Espionar      mostra os pacotes: o texto aparece embaralhado
+    2 Alterar       muda 1 bit da próxima mensagem -> rejeitada
+    3 Apagar        some com a próxima mensagem -> o outro lado é avisado
+    4 Replay        reenvia um pacote antigo -> rejeitado pelo contador
+    5 Reflexão      devolve um pacote a quem enviou -> rejeitado
+    6 Dicionário    testa senhas comuns: com senha123 ACHA a senha e lê tudo;
+                    com uma senha forte, falha
+
+
+4. ARQUIVOS
+-----------
+    cripto.py           salt, derivação da chave (scrypt), nonce, cifrar/decifrar
+    protocolo.py        monta e desmonta o pacote
+    chat.py             o chat (rede, conversa e conferências de segurança)
+    atacante.py         os ataques do meio do caminho
+    teste_entrega5.py   testes T7 a T11
+    teste_forja.py      teste T12 (forja quando o nonce se repete)
+
+Formato do pacote:
+    [tamanho 4][remetente 1][nonce 12][cifrado + tag 16]
+    nonce = id do remetente (4 bytes) + contador (8 bytes)
+    o remetente entra como AAD: não é cifrado, mas não pode ser trocado

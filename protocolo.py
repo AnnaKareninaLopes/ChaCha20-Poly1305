@@ -6,7 +6,9 @@ IDS = {b"A": ID_A, b"B": ID_B}
 
 def montar_pacote(chave: bytes, remetente: bytes, contador: int, mensagem: str) -> bytes:
     nonce = montar_nonce(IDS[remetente], contador)
-    cifrado = cifrar(chave, nonce, mensagem, remetente) # remetente = AAD
+    cifrado = cifrar(chave, nonce, mensagem, remetente, padding=True) # remetente = AAD
+    # padding=True: a mensagem é completada até um múltiplo de 32 bytes antes
+    # de cifrar, para o tamanho do pacote não revelar o tamanho do texto.
     corpo = remetente + nonce + cifrado # O + entre bytes cola um atrás do outro
     tamanho = len(corpo).to_bytes(4, "big") # transforma um número em 4 bytes
     return tamanho + corpo
@@ -19,7 +21,7 @@ def desmontar_pacote(chave: bytes, corpo: bytes) -> tuple:
     contador = int.from_bytes(nonce[4:12], "big")
     # int.from_bytes(..., "big") faz o contrário do to_bytes: transforma bytes
     # de volta em número
-    mensagem = decifrar(chave, nonce, cifrado, remetente)
+    mensagem = decifrar(chave, nonce, cifrado, remetente, padding=True)
     return remetente, contador, mensagem
 
 
