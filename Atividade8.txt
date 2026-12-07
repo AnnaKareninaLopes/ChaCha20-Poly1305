@@ -1,0 +1,5 @@
+Atividade em aula
+Corrigir os problemas encontrados, revisar o artigo e conferir se o pacote final pode ser executado conforme as instruções.
+
+Entrega da dupla
+Artigo final e pacote da aplicação, com código-fonte, versão executável e instruções de execução.

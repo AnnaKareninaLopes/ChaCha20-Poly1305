@@ -24,7 +24,7 @@ mkdir "%PASTA%\codigo-fonte"
 copy /y dist\chat.exe "%PASTA%" >nul
 copy /y dist\atacante.exe "%PASTA%" >nul
 copy /y LEIA-ME.txt "%PASTA%" >nul
-for %%f in (cripto.py protocolo.py chat.py atacante.py chacha_manual.py teste_entrega5.py teste_forja.py requirements.txt) do copy /y %%f "%PASTA%\codigo-fonte" >nul
+for %%f in (cripto.py protocolo.py chat.py atacante.py teste_entrega5.py teste_forja.py requirements.txt) do copy /y %%f "%PASTA%\codigo-fonte" >nul
 
 powershell -NoProfile -Command "Compress-Archive -Path 'dist\ChaCha20-Poly1305' -DestinationPath 'dist\ChaCha20-Poly1305.zip' -Force" || exit /b 1
 rmdir /s /q "%PASTA%"

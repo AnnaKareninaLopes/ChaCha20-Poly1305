@@ -1,5 +1,0 @@
-Atividade em aula
-Integração da aplicação e do artigo. Completar o fluxo da aplicação e registrar as ferramentas, as etapas de implementação e os resultados dos testes.
-
-Entrega da dupla
-Versão funcional da aplicação e primeira versão completa do artigo para revisão.
